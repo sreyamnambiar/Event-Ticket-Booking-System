@@ -1,0 +1,56 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/figtree';
+
+@theme {
+  --color-ink: #1c1b3f;
+  --color-paper: #eeedf5;
+  --color-signal: #f0476a;
+  --color-signal-dark: #d62f54;
+  --color-mint: #1e9e83;
+  --color-slate: #5f5d80;
+  --color-concert: #f0476a;
+  --color-conference: #4b5bd6;
+  --color-sports: #1e9e83;
+  --color-theatre: #d98e04;
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * The ticket "punch holes": two circles in the page colour sitting on the
+ * perforation line. Below the sm breakpoint the stub sits under the main part,
+ * so the holes move to the left and right edges instead.
+ */
+.stub .notch {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--color-paper);
+}
+.stub .notch-a { top: -12px; left: -12px; }
+.stub .notch-b { top: -12px; right: -12px; }
+@media (min-width: 640px) {
+  .stub .notch-b { top: auto; right: auto; bottom: -12px; left: -12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
