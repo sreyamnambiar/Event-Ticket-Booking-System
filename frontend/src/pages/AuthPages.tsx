@@ -9,8 +9,8 @@ const inputClass = 'w-full rounded-lg border border-ink/20 px-3 py-2.5 font-norm
 function SampleTicket() {
   return (
     <div aria-hidden className="stub relative hidden w-72 rotate-[-4deg] rounded-xl bg-white p-6 text-ink shadow-2xl lg:block">
-      <span className="notch notch-a" style={{ background: 'var(--color-ink)', left: -12, top: 'auto', bottom: 64 }} />
-      <span className="notch notch-b" style={{ background: 'var(--color-ink)', right: -12, left: 'auto', top: 'auto', bottom: 64 }} />
+      <span className="notch notch-a" style={{ background: 'var(--color-ink)', left: -12, top: 'auto', bottom: 56 }} />
+      <span className="notch notch-b" style={{ background: 'var(--color-ink)', right: -12, left: 'auto', top: 'auto', bottom: 56 }} />
       <p className="text-sm font-semibold text-slate">Admit two</p>
       <p className="mt-1 font-display text-4xl font-extrabold leading-none">Friday, late show</p>
       <p className="mt-3 text-slate">Row F, seats 11 and 12</p>

@@ -49,11 +49,11 @@ export function TicketCard({ event, now, onBook, admin }: TicketCardProps) {
         </div>
       </div>
 
-      <div className="stub relative flex items-center justify-between gap-4 border-t-2 border-dashed border-ink/15 p-5 sm:w-64 sm:flex-col sm:items-stretch sm:border-l-2 sm:border-t-0 sm:p-6">
+      <div className="stub relative flex items-center justify-between gap-4 border-t-2 border-dashed border-ink/15 p-5 sm:w-[22rem] sm:border-l-2 sm:border-t-0 sm:p-6">
         <span aria-hidden className="notch notch-a" />
         <span aria-hidden className="notch notch-b" />
 
-        <div className="flex items-baseline gap-2 sm:block">
+        <div className="flex items-baseline gap-2">
           <p className="font-display text-5xl font-extrabold leading-none">{when.day}</p>
           <p className="font-semibold">
             {when.month}, {when.weekday}
@@ -61,7 +61,7 @@ export function TicketCard({ event, now, onBook, admin }: TicketCardProps) {
           </p>
         </div>
 
-        <div className="text-right sm:text-left">
+        <div className="text-right">
           <p className="font-display text-xl font-bold">{formatPrice(event.price)}</p>
           {state === 'open' && (
             <p className={`text-sm ${event.seatsAvailable <= 5 ? 'font-semibold text-signal-dark' : 'text-slate'}`}>
