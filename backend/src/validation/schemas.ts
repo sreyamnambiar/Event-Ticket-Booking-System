@@ -59,6 +59,10 @@ export const addSeatsSchema = z.object({
   seats: z.number().int('Seats must be a whole number').min(1, 'Add at least 1 seat'),
 });
 
+export const bookTicketsSchema = z.object({
+  tickets: z.number('tickets must be a number').int('tickets must be a whole number').min(1, 'Book at least 1 ticket'),
+});
+
 export const searchSchema = z
   .object({
     name: z.string().trim().optional(),

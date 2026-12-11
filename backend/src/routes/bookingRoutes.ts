@@ -1,11 +1,18 @@
-import { Router } from 'express';
+import { RequestHandler, Router } from 'express';
+import { BookingService } from '../services/bookingService';
+import { parseId } from '../validation/schemas';
 
-// Placeholder so the auth-protection tests have a protected route to hit.
-// Real behaviour arrives with the booking tests.
-export function bookingRoutes(authenticateMiddleware: import('express').RequestHandler): Router {
+export function bookingRoutes(bookingService: BookingService, requireLogin: RequestHandler): Router {
   const router = Router();
-  router.get('/me', authenticateMiddleware, (_req, res) => {
-    res.json([]);
+  router.use(requireLogin);
+
+  router.get('/me', (req, res) => {
+    res.json(bookingService.listForUser(req.auth!.userId));
   });
+
+  router.post('/:id/cancel', (req, res) => {
+    res.json(bookingService.cancel(req.auth!.userId, parseId(req.params.id)));
+  });
+
   return router;
 }

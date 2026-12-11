@@ -1,10 +1,15 @@
 import { RequestHandler, Router } from 'express';
 import { requireAdmin } from '../middleware/auth';
+import { BookingService } from '../services/bookingService';
 import { EventService } from '../services/eventService';
-import { addSeatsSchema, createEventSchema, parse, parseId, searchSchema, updateEventSchema } from '../validation/schemas';
+import { addSeatsSchema, bookTicketsSchema, createEventSchema, parse, parseId, searchSchema, updateEventSchema } from '../validation/schemas';
 import { asyncHandler } from './asyncHandler';
 
-export function eventRoutes(eventService: EventService, requireLogin: RequestHandler): Router {
+export function eventRoutes(
+  eventService: EventService,
+  bookingService: BookingService,
+  requireLogin: RequestHandler,
+): Router {
   const router = Router();
   router.use(requireLogin);
 
@@ -33,6 +38,11 @@ export function eventRoutes(eventService: EventService, requireLogin: RequestHan
   router.post('/:id/add-seats', requireAdmin, (req, res) => {
     const { seats } = parse(addSeatsSchema, req.body);
     res.json(eventService.addSeats(parseId(req.params.id), seats));
+  });
+
+  router.post('/:id/book', (req, res) => {
+    const { tickets } = parse(bookTicketsSchema, req.body);
+    res.status(201).json(bookingService.book(req.auth!.userId, parseId(req.params.id), tickets));
   });
 
   return router;

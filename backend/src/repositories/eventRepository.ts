@@ -121,6 +121,18 @@ export class EventRepository {
     this.db.prepare('DELETE FROM events WHERE id = ?').run(id);
   }
 
+  /**
+   * Takes seats only if enough are left. Returns false (and changes nothing)
+   * when the event does not have that many, so overselling is impossible
+   * even if the caller's earlier check was stale.
+   */
+  takeSeats(id: number, seats: number): boolean {
+    const result = this.db
+      .prepare('UPDATE events SET seats_available = seats_available - ? WHERE id = ? AND seats_available >= ?')
+      .run(seats, id, seats);
+    return result.changes === 1;
+  }
+
   addSeats(id: number, seats: number): void {
     this.db.prepare('UPDATE events SET seats_available = seats_available + ? WHERE id = ?').run(seats, id);
   }

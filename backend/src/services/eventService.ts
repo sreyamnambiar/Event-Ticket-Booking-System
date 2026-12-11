@@ -1,12 +1,16 @@
 import { Clock } from '../clock';
+import { Transactor } from '../db/transaction';
 import { isUniqueViolation } from '../db/sqliteErrors';
 import { EventSearchFilters, TicketEvent } from '../domain/event';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
+import { BookingRepository } from '../repositories/bookingRepository';
 import { EventChanges, EventRepository, NewEvent } from '../repositories/eventRepository';
 
 export class EventService {
   constructor(
     private readonly events: EventRepository,
+    private readonly bookings: BookingRepository,
+    private readonly transactor: Transactor,
     private readonly clock: Clock,
   ) {}
 
@@ -43,8 +47,18 @@ export class EventService {
   }
 
   delete(id: number): void {
-    this.getOrThrow(id);
-    this.events.delete(id);
+    this.transactor.run(() => {
+      this.getOrThrow(id);
+      if (this.bookings.countConfirmedForEvent(id) > 0) {
+        throw new ConflictError(
+          'EVENT_HAS_BOOKINGS',
+          'This event still has confirmed bookings. Cancel them before deleting the event.',
+        );
+      }
+      // Only cancelled bookings are left; they cannot outlive the event they point at.
+      this.bookings.deleteForEvent(id);
+      this.events.delete(id);
+    });
   }
 
   addSeats(id: number, seats: number): TicketEvent {
