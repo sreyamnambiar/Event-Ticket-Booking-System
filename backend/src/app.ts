@@ -4,10 +4,13 @@ import express, { Express } from 'express';
 import { Clock } from './clock';
 import { authenticate } from './middleware/auth';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { EventRepository } from './repositories/eventRepository';
 import { UserRepository } from './repositories/userRepository';
 import { authRoutes } from './routes/authRoutes';
+import { eventRoutes } from './routes/eventRoutes';
 import { bookingRoutes } from './routes/bookingRoutes';
 import { AuthService } from './services/authService';
+import { EventService } from './services/eventService';
 
 export interface AppDependencies {
   db: Database.Database;
@@ -23,6 +26,7 @@ export function createApp(deps: AppDependencies): Express {
     jwtSecret: deps.jwtSecret,
     jwtExpiresIn: deps.jwtExpiresIn,
   });
+  const eventService = new EventService(new EventRepository(deps.db), deps.clock);
   const requireLogin = authenticate(authService);
 
   const app = express();
@@ -31,6 +35,7 @@ export function createApp(deps: AppDependencies): Express {
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
   app.use('/api/auth', authRoutes(authService));
+  app.use('/api/events', eventRoutes(eventService, requireLogin));
   app.use('/api/bookings', bookingRoutes(requireLogin));
 
   app.use(notFoundHandler);

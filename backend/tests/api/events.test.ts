@@ -171,7 +171,7 @@ describe('Events API', () => {
     });
 
     it('combines filters with AND', async () => {
-      expect(codes(await search({ name: 'city', maxPrice: '60' }))).toEqual(['ROCK']);
+      expect(codes(await search({ venue: 'city', maxPrice: '60' }))).toEqual(['ROCK']);
     });
 
     it('returns everything upcoming when no filter is given', async () => {
