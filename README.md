@@ -11,7 +11,7 @@ search and filter, book tickets and cancel bookings. Admins manage events and se
 
 ## Running it locally
 
-You need Node.js 20 or newer.
+You need Node.js 22.24 or newer.
 
 ### 1. Backend
 
@@ -126,14 +126,13 @@ The events commit deliberately left one test red until bookings existed, and the
 
 ## My AI Usage
 
-**Tool used:** Claude (Anthropic), through the Claude desktop app. It was the only AI tool on this project.
+**Tools used:** Claude (Anthropic), through the Claude desktop app, and GitHub Copilot using the VS Code/Copilot SDK.
 
-**How I used it:**
-- I gave it the kata brief and had it plan the architecture, then build the backend test-first.
-  It wrote the failing tests, I ran them to see them fail, then it wrote the implementation, and each step was committed with a `Co-authored-by` trailer.
-- It wrote the React frontend and the visual design (the ticket-stub look), and generated the screenshots from the running app.
-- It wrote this README and the test report.
-- Problems it hit and fixed along the way: ts-jest does not work with TypeScript 7 (pinned to 5), Zod 4 renamed an enum option, one of its own tests had a wrong expectation (a city named in a venue, not a name), a foreign key error when deleting an event with cancelled bookings, and an oversized ticket stub found by looking at screenshots.
+**How I used them:**
+- Claude planned the architecture and helped build the backend test-first. It wrote failing tests, implementation code, and the React frontend and visual design. Changes were committed using AI co-author trailers.
+- Claude generated screenshots and the initial README/test report.
+- Claude encountered and helped resolve issues including the ts-jest/TypeScript setup, Zod enum changes, a test expectation that named a city in the venue rather than the event name, a foreign-key issue when deleting events with cancelled bookings, and an oversized ticket stub found in screenshots.
+- GitHub Copilot installed the project dependencies, configured the local environment, seeded the SQLite demo database, and started the backend and frontend for verification. It also identified and corrected the `better-sqlite3` Node.js compatibility issue.
 
 **My reflection:**
 
@@ -141,7 +140,9 @@ The events commit deliberately left one test red until bookings existed, and the
 > what you checked by running the app, what AI was good at here, where it needed correcting,
 > and what you would do differently. Be ready to talk through the code in the interview.
 
-The complete, unedited chat history is in the [`prompts/`](prompts/) folder.
+Before submission, place the complete, unedited exports for every AI session used on this assessment in
+the [`prompts/`](prompts/) folder. Do not summarize or rewrite them. Credentials, personal information,
+and local file paths may be redacted.
 
 ## Not done
 
