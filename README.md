@@ -11,7 +11,7 @@ search and filter, book tickets and cancel bookings. Admins manage events and se
 
 ## Running it locally
 
-You need Node.js 22.24 or newer.
+Use Node.js 22.24.x. The backend's native SQLite dependency is tested on this runtime; newer Node.js major versions may require an updated native binary.
 
 ### 1. Backend
 
