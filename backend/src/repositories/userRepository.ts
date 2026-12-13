@@ -1,5 +1,6 @@
-import Database from 'better-sqlite3';
+import { Pool } from 'pg';
 import { Role, User, UserWithHash } from '../domain/types';
+import { QueryExecutor } from '../db/transaction';
 
 interface UserRow {
   id: number;
@@ -18,24 +19,25 @@ export interface NewUser {
 }
 
 export class UserRepository {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Pool) {}
 
-  create(user: NewUser): User {
-    const result = this.db
-      .prepare(
-        'INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
-      )
-      .run(user.name, user.email, user.passwordHash, user.role, user.createdAt);
-    return { id: Number(result.lastInsertRowid), name: user.name, email: user.email, role: user.role };
+  async create(user: NewUser, executor: QueryExecutor = this.db): Promise<User> {
+    const result = await executor.query<{ id: number }>(
+      'INSERT INTO users (name, email, password_hash, role, created_at) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [user.name, user.email, user.passwordHash, user.role, user.createdAt],
+    );
+    return { id: result.rows[0].id, name: user.name, email: user.email, role: user.role };
   }
 
-  findByEmail(email: string): UserWithHash | undefined {
-    const row = this.db.prepare('SELECT * FROM users WHERE email = ?').get(email) as UserRow | undefined;
+  async findByEmail(email: string, executor: QueryExecutor = this.db): Promise<UserWithHash | undefined> {
+    const result = await executor.query<UserRow>('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email]);
+    const row = result.rows[0];
     return row && { ...toUser(row), passwordHash: row.password_hash };
   }
 
-  findById(id: number): User | undefined {
-    const row = this.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+  async findById(id: number, executor: QueryExecutor = this.db): Promise<User | undefined> {
+    const result = await executor.query<UserRow>('SELECT * FROM users WHERE id = $1', [id]);
+    const row = result.rows[0];
     return row && toUser(row);
   }
 }

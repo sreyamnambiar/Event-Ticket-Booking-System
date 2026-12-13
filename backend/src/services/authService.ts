@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Clock } from '../clock';
+import { isUniqueViolation } from '../db/postgresErrors';
 import { Role, User } from '../domain/types';
 import { ConflictError, UnauthorizedError } from '../errors';
 import { UserRepository } from '../repositories/userRepository';
@@ -26,22 +27,29 @@ export class AuthService {
 
   async register(input: { name: string; email: string; password: string }): Promise<User> {
     const email = input.email.toLowerCase();
-    if (this.users.findByEmail(email)) {
+    if (await this.users.findByEmail(email)) {
       throw new ConflictError('EMAIL_TAKEN', 'An account with this email already exists');
     }
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
     // Public registration always creates a normal user; admins are seeded separately.
-    return this.users.create({
-      name: input.name,
-      email,
-      passwordHash,
-      role: 'user',
-      createdAt: this.clock.now().toISOString(),
-    });
+    try {
+      return await this.users.create({
+        name: input.name,
+        email,
+        passwordHash,
+        role: 'user',
+        createdAt: this.clock.now().toISOString(),
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictError('EMAIL_TAKEN', 'An account with this email already exists');
+      }
+      throw error;
+    }
   }
 
   async login(email: string, password: string): Promise<{ token: string; user: User }> {
-    const found = this.users.findByEmail(email.toLowerCase());
+    const found = await this.users.findByEmail(email.toLowerCase());
     // Same error for "no such user" and "wrong password" so emails can't be probed.
     const passwordOk = found ? await bcrypt.compare(password, found.passwordHash) : false;
     if (!found || !passwordOk) {

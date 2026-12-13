@@ -23,12 +23,13 @@ describe('Bookings API', () => {
     )?.seatsAvailable;
 
   beforeEach(async () => {
-    ctx = createTestContext();
+    ctx = await createTestContext();
     adminToken = await loginAdmin(ctx);
     alice = await registerUser(ctx);
     bob = await registerUser(ctx);
     event = await createEvent(ctx, adminToken, { price: 19.99, seatsAvailable: 10 });
   });
+  afterEach(async () => ctx.db.end());
 
   describe('POST /api/events/:id/book', () => {
     it('stores a confirmed booking with the total price and reduces seats', async () => {

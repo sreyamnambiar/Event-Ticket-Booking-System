@@ -1,10 +1,10 @@
 import cors from 'cors';
-import Database from 'better-sqlite3';
 import express, { Express } from 'express';
+import { Pool } from 'pg';
 import { Clock } from './clock';
 import { authenticate } from './middleware/auth';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
-import { sqliteTransactor } from './db/transaction';
+import { postgresTransactor } from './db/transaction';
 import { BookingRepository } from './repositories/bookingRepository';
 import { EventRepository } from './repositories/eventRepository';
 import { UserRepository } from './repositories/userRepository';
@@ -16,7 +16,7 @@ import { BookingService } from './services/bookingService';
 import { EventService } from './services/eventService';
 
 export interface AppDependencies {
-  db: Database.Database;
+  db: Pool;
   clock: Clock;
   jwtSecret: string;
   jwtExpiresIn: string;
@@ -31,7 +31,7 @@ export function createApp(deps: AppDependencies): Express {
   });
   const eventRepository = new EventRepository(deps.db);
   const bookingRepository = new BookingRepository(deps.db);
-  const transactor = sqliteTransactor(deps.db);
+  const transactor = postgresTransactor(deps.db);
   const eventService = new EventService(eventRepository, bookingRepository, transactor, deps.clock);
   const bookingService = new BookingService(bookingRepository, eventRepository, transactor, deps.clock);
   const requireLogin = authenticate(authService);

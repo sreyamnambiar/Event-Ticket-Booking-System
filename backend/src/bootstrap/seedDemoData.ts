@@ -1,10 +1,10 @@
-import Database from 'better-sqlite3';
+import { Pool } from 'pg';
 import { EventRepository } from '../repositories/eventRepository';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Adds a handful of upcoming events so a fresh install has something to show. Run with `npm run seed:demo`. */
-export function seedDemoEvents(db: Database.Database, now = new Date()): number {
+export async function seedDemoEvents(db: Pool, now = new Date()): Promise<number> {
   const events = new EventRepository(db);
   const at = (days: number, hour: number) => {
     const d = new Date(now.getTime() + days * DAY_MS);
@@ -22,8 +22,8 @@ export function seedDemoEvents(db: Database.Database, now = new Date()): number 
 
   let created = 0;
   for (const event of demo) {
-    if (!events.findByCode(event.code)) {
-      events.create(event);
+    if (!(await events.findByCode(event.code))) {
+      await events.create(event);
       created += 1;
     }
   }

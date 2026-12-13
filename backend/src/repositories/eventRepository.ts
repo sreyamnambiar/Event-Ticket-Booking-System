@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import { Pool } from 'pg';
+import { QueryExecutor } from '../db/transaction';
 import { EventCategory, EventSearchFilters, TicketEvent } from '../domain/event';
 import { fromCents, toCents } from '../domain/money';
 
@@ -8,7 +9,7 @@ interface EventRow {
   name: string;
   venue: string;
   category: EventCategory;
-  date_time: string;
+  date_time: Date | string;
   price_cents: number;
   seats_available: number;
 }
@@ -25,75 +26,69 @@ export interface NewEvent {
 
 export type EventChanges = Partial<Omit<NewEvent, 'seatsAvailable'>>;
 
-/** Escapes LIKE wildcards so a search for "100%" matches the literal text. */
 function containsPattern(text: string): string {
-  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+  return `%${text.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
 }
 
 export class EventRepository {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Pool) {}
 
-  create(event: NewEvent): TicketEvent {
-    const result = this.db
-      .prepare(
-        `INSERT INTO events (code, name, venue, category, date_time, price_cents, seats_available)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(event.code, event.name, event.venue, event.category, event.dateTime, toCents(event.price), event.seatsAvailable);
-    return this.findById(Number(result.lastInsertRowid))!;
+  async create(event: NewEvent, executor: QueryExecutor = this.db): Promise<TicketEvent> {
+    const result = await executor.query<{ id: number }>(
+      `INSERT INTO events (code, name, venue, category, date_time, price_cents, seats_available)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [
+        event.code,
+        event.name,
+        event.venue,
+        event.category,
+        event.dateTime,
+        toCents(event.price),
+        event.seatsAvailable,
+      ],
+    );
+    const created = await this.findById(result.rows[0].id, executor);
+    if (!created) throw new Error('Created event could not be read back');
+    return created;
   }
 
-  findById(id: number): TicketEvent | undefined {
-    const row = this.db.prepare('SELECT * FROM events WHERE id = ?').get(id) as EventRow | undefined;
+  async findById(id: number, executor: QueryExecutor = this.db): Promise<TicketEvent | undefined> {
+    const result = await executor.query<EventRow>('SELECT * FROM events WHERE id = $1', [id]);
+    const row = result.rows[0];
     return row && toEvent(row);
   }
 
-  findByCode(code: string): TicketEvent | undefined {
-    const row = this.db.prepare('SELECT * FROM events WHERE code = ?').get(code) as EventRow | undefined;
+  async findByCode(code: string, executor: QueryExecutor = this.db): Promise<TicketEvent | undefined> {
+    const result = await executor.query<EventRow>('SELECT * FROM events WHERE LOWER(code) = LOWER($1)', [code]);
+    const row = result.rows[0];
     return row && toEvent(row);
   }
 
   /** Events that have not started yet, soonest first, optionally narrowed by filters. */
-  findUpcoming(now: Date, filters: EventSearchFilters = {}): TicketEvent[] {
-    const conditions = ['date_time > @now'];
-    const params: Record<string, string | number> = { now: now.toISOString() };
+  async findUpcoming(now: Date, filters: EventSearchFilters = {}): Promise<TicketEvent[]> {
+    const params: (string | number)[] = [now.toISOString()];
+    const conditions = ['date_time > $1'];
+    const addParam = (value: string | number): string => {
+      params.push(value);
+      return `$${params.length}`;
+    };
 
-    if (filters.name) {
-      conditions.push("name LIKE @name ESCAPE '\\'");
-      params.name = containsPattern(filters.name);
-    }
-    if (filters.venue) {
-      conditions.push("venue LIKE @venue ESCAPE '\\'");
-      params.venue = containsPattern(filters.venue);
-    }
-    if (filters.category) {
-      conditions.push('category = @category');
-      params.category = filters.category;
-    }
-    if (filters.from) {
-      conditions.push('date_time >= @from');
-      params.from = filters.from;
-    }
-    if (filters.to) {
-      conditions.push('date_time <= @to');
-      params.to = filters.to;
-    }
-    if (filters.minPrice !== undefined) {
-      conditions.push('price_cents >= @minPrice');
-      params.minPrice = toCents(filters.minPrice);
-    }
-    if (filters.maxPrice !== undefined) {
-      conditions.push('price_cents <= @maxPrice');
-      params.maxPrice = toCents(filters.maxPrice);
-    }
+    if (filters.name) conditions.push(`name ILIKE ${addParam(containsPattern(filters.name))}`);
+    if (filters.venue) conditions.push(`venue ILIKE ${addParam(containsPattern(filters.venue))}`);
+    if (filters.category) conditions.push(`category = ${addParam(filters.category)}`);
+    if (filters.from) conditions.push(`date_time >= ${addParam(filters.from)}`);
+    if (filters.to) conditions.push(`date_time <= ${addParam(filters.to)}`);
+    if (filters.minPrice !== undefined) conditions.push(`price_cents >= ${addParam(toCents(filters.minPrice))}`);
+    if (filters.maxPrice !== undefined) conditions.push(`price_cents <= ${addParam(toCents(filters.maxPrice))}`);
 
-    const rows = this.db
-      .prepare(`SELECT * FROM events WHERE ${conditions.join(' AND ')} ORDER BY date_time ASC, id ASC`)
-      .all(params) as EventRow[];
-    return rows.map(toEvent);
+    const result = await this.db.query<EventRow>(
+      `SELECT * FROM events WHERE ${conditions.join(' AND ')} ORDER BY date_time ASC, id ASC`,
+      params,
+    );
+    return result.rows.map(toEvent);
   }
 
-  update(id: number, changes: EventChanges): TicketEvent | undefined {
+  async update(id: number, changes: EventChanges): Promise<TicketEvent | undefined> {
     const columns: Record<keyof EventChanges, string> = {
       code: 'code',
       name: 'name',
@@ -102,39 +97,41 @@ export class EventRepository {
       dateTime: 'date_time',
       price: 'price_cents',
     };
+    const params: (string | number)[] = [];
     const assignments: string[] = [];
-    const params: Record<string, string | number> = { id };
 
     for (const key of Object.keys(changes) as (keyof EventChanges)[]) {
       const value = changes[key];
       if (value === undefined) continue;
-      assignments.push(`${columns[key]} = @${key}`);
-      params[key] = key === 'price' ? toCents(value as number) : (value as string);
+      params.push(key === 'price' ? toCents(value as number) : (value as string));
+      assignments.push(`${columns[key]} = $${params.length}`);
     }
+
     if (assignments.length > 0) {
-      this.db.prepare(`UPDATE events SET ${assignments.join(', ')} WHERE id = @id`).run(params);
+      params.push(id);
+      await this.db.query(`UPDATE events SET ${assignments.join(', ')} WHERE id = $${params.length}`, params);
     }
     return this.findById(id);
   }
 
-  delete(id: number): void {
-    this.db.prepare('DELETE FROM events WHERE id = ?').run(id);
+  async delete(id: number, executor: QueryExecutor = this.db): Promise<void> {
+    await executor.query('DELETE FROM events WHERE id = $1', [id]);
   }
 
-  /**
-   * Takes seats only if enough are left. Returns false (and changes nothing)
-   * when the event does not have that many, so overselling is impossible
-   * even if the caller's earlier check was stale.
-   */
-  takeSeats(id: number, seats: number): boolean {
-    const result = this.db
-      .prepare('UPDATE events SET seats_available = seats_available - ? WHERE id = ? AND seats_available >= ?')
-      .run(seats, id, seats);
-    return result.changes === 1;
+  /** Takes seats only if enough are left, so concurrent bookings cannot oversell. */
+  async takeSeats(id: number, seats: number, executor: QueryExecutor = this.db): Promise<boolean> {
+    const result = await executor.query(
+      'UPDATE events SET seats_available = seats_available - $1::integer WHERE id = $2 AND seats_available >= $3::integer',
+      [seats, id, seats],
+    );
+    return result.rowCount === 1;
   }
 
-  addSeats(id: number, seats: number): void {
-    this.db.prepare('UPDATE events SET seats_available = seats_available + ? WHERE id = ?').run(seats, id);
+  async addSeats(id: number, seats: number, executor: QueryExecutor = this.db): Promise<void> {
+    await executor.query('UPDATE events SET seats_available = seats_available + $1::integer WHERE id = $2', [
+      seats,
+      id,
+    ]);
   }
 }
 
@@ -145,7 +142,7 @@ function toEvent(row: EventRow): TicketEvent {
     name: row.name,
     venue: row.venue,
     category: row.category,
-    dateTime: row.date_time,
+    dateTime: row.date_time instanceof Date ? row.date_time.toISOString() : new Date(row.date_time).toISOString(),
     price: fromCents(row.price_cents),
     seatsAvailable: row.seats_available,
   };

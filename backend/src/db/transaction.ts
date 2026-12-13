@@ -1,14 +1,30 @@
-import Database from 'better-sqlite3';
+import { Pool, PoolClient } from 'pg';
 
-/** Runs several repository calls as one all-or-nothing unit of work. */
+export type QueryExecutor = Pool | PoolClient;
+
+/** Runs repository calls as one all-or-nothing unit of work. */
 export interface Transactor {
-  run<T>(work: () => T): T;
+  run<T>(work: (client: PoolClient) => Promise<T>): Promise<T>;
 }
 
-export function sqliteTransactor(db: Database.Database): Transactor {
+export function postgresTransactor(db: Pool): Transactor {
   return {
-    // better-sqlite3 transactions are synchronous, which also means two bookings
-    // can never interleave: the seat check and the seat update happen together.
-    run: <T>(work: () => T): T => db.transaction(work)(),
+    async run<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+      const client = await db.connect();
+      let transactionStarted = false;
+      try {
+        await client.query('BEGIN');
+        transactionStarted = true;
+        const result = await work(client);
+        await client.query('COMMIT');
+        transactionStarted = false;
+        return result;
+      } catch (error) {
+        if (transactionStarted) await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
   };
 }

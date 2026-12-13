@@ -1,8 +1,9 @@
 import request from 'supertest';
 import { Express } from 'express';
-import Database from 'better-sqlite3';
+import { Pool } from 'pg';
+import { newDb } from 'pg-mem';
 import { createApp } from '../../src/app';
-import { openDatabase } from '../../src/db/database';
+import { initializeDatabase } from '../../src/db/database';
 import { seedAdmin } from '../../src/bootstrap/seedAdmin';
 import { Clock } from '../../src/clock';
 
@@ -19,19 +20,28 @@ export class FakeClock implements Clock {
 
 export interface TestContext {
   app: Express;
-  db: Database.Database;
+  db: Pool;
   clock: FakeClock;
 }
 
 export const ADMIN_EMAIL = 'admin@test.dev';
 export const ADMIN_PASSWORD = 'Admin@12345';
 
+/** Fresh PostgreSQL-compatible in-memory database for every test. */
+export async function createTestDatabase(): Promise<Pool> {
+  const memoryDb = newDb();
+  const adapter = memoryDb.adapters.createPg();
+  const db = new adapter.Pool();
+  await initializeDatabase(db);
+  return db;
+}
+
 /** Fresh app + fresh in-memory database for every test. */
-export function createTestContext(): TestContext {
-  const db = openDatabase(':memory:');
+export async function createTestContext(): Promise<TestContext> {
+  const db = await createTestDatabase();
   const clock = new FakeClock(new Date('2026-01-01T00:00:00.000Z'));
   const app = createApp({ db, clock, jwtSecret: 'test-secret', jwtExpiresIn: '1h' });
-  seedAdmin(db, ADMIN_EMAIL, ADMIN_PASSWORD);
+  await seedAdmin(db, ADMIN_EMAIL, ADMIN_PASSWORD);
   return { app, db, clock };
 }
 

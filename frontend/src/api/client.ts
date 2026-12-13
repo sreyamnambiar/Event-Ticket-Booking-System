@@ -37,9 +37,14 @@ export function setUnauthorizedHandler(handler: () => void): void {
   onUnauthorized = handler;
 }
 
+function apiUrl(path: string): string {
+  const origin = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '') ?? '';
+  return `${origin}/api${path}`;
+}
+
 async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
   const session = loadSession();
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(apiUrl(path), {
     method: options.method ?? 'GET',
     headers: {
       ...(options.body !== undefined && { 'Content-Type': 'application/json' }),

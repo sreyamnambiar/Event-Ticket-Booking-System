@@ -3,7 +3,7 @@
 A full-stack ticket booking app built as a TDD kata. Users register, browse upcoming events,
 search and filter, book tickets and cancel bookings. Admins manage events and seats.
 
-- **Backend:** Node.js, TypeScript, Express, SQLite (`better-sqlite3`), JWT auth, Zod validation
+- **Backend:** Node.js, TypeScript, Express, PostgreSQL (`pg`), JWT auth, Zod validation
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS 4, React Router
 - **Tests:** Jest + Supertest (backend), Vitest + Testing Library (frontend)
 
@@ -11,7 +11,7 @@ search and filter, book tickets and cancel bookings. Admins manage events and se
 
 ## Running it locally
 
-Use Node.js 22.24.x. The backend's native SQLite dependency is tested on this runtime; newer Node.js major versions may require an updated native binary.
+Use Node.js 22.24.x, as pinned in [`.node-version`](.node-version). The backend connects to a PostgreSQL database through `DATABASE_URL`.
 
 ### 1. Backend
 
@@ -23,7 +23,8 @@ npm run seed:demo           # optional: adds 5 sample events
 npm run dev                 # API on http://localhost:4000
 ```
 
-The database is a SQLite file at `backend/data/tickets.db`, created on first start.
+Set `DATABASE_URL` in `backend/.env` to a local PostgreSQL database or a Neon connection string before starting.
+The schema is created automatically on startup.
 If `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set, that admin account is created on start-up.
 Public registration can only create normal users.
 
@@ -39,6 +40,27 @@ In development Vite forwards `/api` to `http://localhost:4000`, so there is no C
 Log in with the admin from your `.env` (default `admin@example.com` / `Admin@12345`) to see the admin controls,
 or register a normal account.
 
+## Free-tier deployment (Vercel + Render + Neon)
+
+The frontend is a Vercel Hobby static site, the API runs on a Render Free web service, and Neon Free
+hosts PostgreSQL. This avoids relying on ephemeral filesystems for booking data. Free plans have
+usage limits and the Render API can sleep when idle; see the current [Vercel Hobby](https://vercel.com/docs/plans/hobby),
+[Render Free](https://render.com/docs/free), and [Neon Free](https://neon.com/docs/introduction/plans) limits.
+
+1. Create a Neon Free project and copy its pooled PostgreSQL connection string. Keep it private.
+2. In Render, create a Blueprint from this repository using [`render.yaml`](render.yaml). Set
+   `DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the Render dashboard; the Blueprint
+   generates `JWT_SECRET`. The API service uses the free plan and does not store database data locally.
+3. Deploy the API and copy its `onrender.com` origin.
+4. In Vercel, import this repository and set the project root directory to `frontend`.
+5. Add `VITE_API_URL` to Vercel project settings with the Render API origin, without a trailing
+   slash. The `frontend/vercel.json` rewrite supports client-side routes.
+6. To seed demo events, set `DATABASE_URL` locally in `backend/.env` and run `npm run seed:demo`.
+   Do not commit `.env` or paste database credentials into chat.
+
+Existing data in a previous local SQLite database is not copied automatically to PostgreSQL.
+Import it explicitly if it needs to be retained.
+
 ### 3. Tests
 
 ```bash
@@ -50,8 +72,8 @@ The full results are in [docs/test-report.md](docs/test-report.md).
 
 | Suite | Tests | Notes |
 |---|---|---|
-| Backend | 98 passing | statements 95.8%, lines 97.2%, branches 83.7% |
-| Frontend | 19 passing | event helpers, ticket card, booking dialog |
+| Backend | 98 passing | statements 92.7%, lines 94.8%, branches 75.0% |
+| Frontend | 21 passing | API URL config, event helpers, ticket card, booking dialog |
 
 ## API
 
@@ -106,8 +128,8 @@ frontend/src
 
 Design notes for the SOLID principles: services receive their repositories, the clock and the
 transaction runner through constructors (dependency inversion), so tests swap in a fake clock
-and an in-memory database. Each class has one job (single responsibility), and the app is wired
-together in one place, `backend/src/app.ts`.
+and a pg-mem PostgreSQL-compatible database. Each class has one job (single responsibility), and
+the app is wired together in one place, `backend/src/app.ts`.
 
 ## Screenshots
 
@@ -132,7 +154,9 @@ The events commit deliberately left one test red until bookings existed, and the
 - Claude planned the architecture and helped build the backend test-first. It wrote failing tests, implementation code, and the React frontend and visual design. Changes were committed using AI co-author trailers.
 - Claude generated screenshots and the initial README/test report.
 - Claude encountered and helped resolve issues including the ts-jest/TypeScript setup, Zod enum changes, a test expectation that named a city in the venue rather than the event name, a foreign-key issue when deleting events with cancelled bookings, and an oversized ticket stub found in screenshots.
-- GitHub Copilot installed the project dependencies, configured the local environment, seeded the SQLite demo database, and started the backend and frontend for verification. It also identified and corrected the `better-sqlite3` Node.js compatibility issue.
+- GitHub Copilot installed the project dependencies, configured the local environment, seeded the demo database, and
+  started the backend and frontend for verification. It also migrated persistence from SQLite to PostgreSQL,
+  added PostgreSQL-backed tests and configurable frontend API URLs, and prepared the free-tier deployment config.
 
 **My reflection:**
 

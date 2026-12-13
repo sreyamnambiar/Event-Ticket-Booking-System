@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import Database from 'better-sqlite3';
+import { Pool } from 'pg';
 import { UserRepository } from '../repositories/userRepository';
 
 /**
@@ -7,14 +7,14 @@ import { UserRepository } from '../repositories/userRepository';
  * if the email is already registered nothing is changed.
  * (Registration through the API can only ever create normal users.)
  */
-export function seedAdmin(db: Database.Database, email: string, password: string): void {
+export async function seedAdmin(db: Pool, email: string, password: string): Promise<void> {
   const users = new UserRepository(db);
-  if (users.findByEmail(email.toLowerCase())) return;
+  if (await users.findByEmail(email.toLowerCase())) return;
 
-  users.create({
+  await users.create({
     name: 'Administrator',
     email: email.toLowerCase(),
-    passwordHash: bcrypt.hashSync(password, 10),
+    passwordHash: await bcrypt.hash(password, 10),
     role: 'admin',
     createdAt: new Date().toISOString(),
   });

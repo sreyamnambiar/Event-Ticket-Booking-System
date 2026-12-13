@@ -1,6 +1,6 @@
 import { Clock } from '../clock';
-import { Transactor } from '../db/transaction';
-import { isUniqueViolation } from '../db/sqliteErrors';
+import { QueryExecutor, Transactor } from '../db/transaction';
+import { isUniqueViolation } from '../db/postgresErrors';
 import { EventSearchFilters, TicketEvent } from '../domain/event';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
 import { BookingRepository } from '../repositories/bookingRepository';
@@ -14,11 +14,11 @@ export class EventService {
     private readonly clock: Clock,
   ) {}
 
-  create(input: NewEvent): TicketEvent {
+  async create(input: NewEvent): Promise<TicketEvent> {
     this.assertInFuture(input.dateTime);
-    this.assertCodeFree(input.code);
+    await this.assertCodeFree(input.code);
     try {
-      return this.events.create(input);
+      return await this.events.create(input);
     } catch (error) {
       // Two admins creating the same code at the same moment: the DB constraint wins.
       if (isUniqueViolation(error)) throw codeTaken(input.code);
@@ -26,55 +26,57 @@ export class EventService {
     }
   }
 
-  listUpcoming(): TicketEvent[] {
+  listUpcoming(): Promise<TicketEvent[]> {
     return this.events.findUpcoming(this.clock.now());
   }
 
-  search(filters: EventSearchFilters): TicketEvent[] {
+  search(filters: EventSearchFilters): Promise<TicketEvent[]> {
     return this.events.findUpcoming(this.clock.now(), filters);
   }
 
-  update(id: number, changes: EventChanges): TicketEvent {
-    this.getOrThrow(id);
+  async update(id: number, changes: EventChanges): Promise<TicketEvent> {
+    await this.getOrThrow(id);
     if (changes.dateTime) this.assertInFuture(changes.dateTime);
-    if (changes.code) this.assertCodeFree(changes.code, id);
+    if (changes.code) await this.assertCodeFree(changes.code, id);
     try {
-      return this.events.update(id, changes)!;
+      const updated = await this.events.update(id, changes);
+      if (!updated) throw new NotFoundError(`Event ${id} not found`, 'EVENT_NOT_FOUND');
+      return updated;
     } catch (error) {
       if (isUniqueViolation(error) && changes.code) throw codeTaken(changes.code);
       throw error;
     }
   }
 
-  delete(id: number): void {
-    this.transactor.run(() => {
-      this.getOrThrow(id);
-      if (this.bookings.countConfirmedForEvent(id) > 0) {
+  delete(id: number): Promise<void> {
+    return this.transactor.run(async (client) => {
+      await this.getOrThrow(id, client);
+      if ((await this.bookings.countConfirmedForEvent(id, client)) > 0) {
         throw new ConflictError(
           'EVENT_HAS_BOOKINGS',
           'This event still has confirmed bookings. Cancel them before deleting the event.',
         );
       }
       // Only cancelled bookings are left; they cannot outlive the event they point at.
-      this.bookings.deleteForEvent(id);
-      this.events.delete(id);
+      await this.bookings.deleteForEvent(id, client);
+      await this.events.delete(id, client);
     });
   }
 
-  addSeats(id: number, seats: number): TicketEvent {
-    this.getOrThrow(id);
-    this.events.addSeats(id, seats);
+  async addSeats(id: number, seats: number): Promise<TicketEvent> {
+    await this.getOrThrow(id);
+    await this.events.addSeats(id, seats);
     return this.getOrThrow(id);
   }
 
-  private getOrThrow(id: number): TicketEvent {
-    const event = this.events.findById(id);
+  private async getOrThrow(id: number, executor?: QueryExecutor): Promise<TicketEvent> {
+    const event = await this.events.findById(id, executor);
     if (!event) throw new NotFoundError(`Event ${id} not found`, 'EVENT_NOT_FOUND');
     return event;
   }
 
-  private assertCodeFree(code: string, ignoreEventId?: number): void {
-    const existing = this.events.findByCode(code);
+  private async assertCodeFree(code: string, ignoreEventId?: number): Promise<void> {
+    const existing = await this.events.findByCode(code);
     if (existing && existing.id !== ignoreEventId) throw codeTaken(code);
   }
 

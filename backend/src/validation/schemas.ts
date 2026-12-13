@@ -79,8 +79,9 @@ export const searchSchema = z
     path: ['minPrice'],
   });
 
-/** Route params arrive as strings; this makes sure we got a positive whole number. */
-export function parseId(raw: string): number {
+/** Route params must be a single string containing a positive whole number. */
+export function parseId(raw: string | string[]): number {
+  if (typeof raw !== 'string') throw new ValidationError('id: must be a positive whole number');
   const id = Number(raw);
   if (!Number.isInteger(id) || id < 1) throw new ValidationError('id: must be a positive whole number');
   return id;

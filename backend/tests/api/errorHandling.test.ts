@@ -3,9 +3,10 @@ import { createTestContext, TestContext } from '../helpers/testContext';
 
 describe('General API behaviour', () => {
   let ctx: TestContext;
-  beforeEach(() => {
-    ctx = createTestContext();
+  beforeEach(async () => {
+    ctx = await createTestContext();
   });
+  afterEach(async () => ctx.db.end());
 
   it('answers the health check', async () => {
     const res = await request(ctx.app).get('/api/health');

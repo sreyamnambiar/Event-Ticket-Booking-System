@@ -3,9 +3,10 @@ import { bearer, createTestContext, registerUser, TestContext, ADMIN_EMAIL, ADMI
 
 describe('Auth API', () => {
   let ctx: TestContext;
-  beforeEach(() => {
-    ctx = createTestContext();
+  beforeEach(async () => {
+    ctx = await createTestContext();
   });
+  afterEach(async () => ctx.db.end());
 
   describe('POST /api/auth/register', () => {
     const valid = { name: 'Asha', email: 'asha@test.dev', password: 'Passw0rd!' };
@@ -21,11 +22,12 @@ describe('Auth API', () => {
 
     it('stores a hash, not the plain password', async () => {
       await request(ctx.app).post('/api/auth/register').send(valid);
-      const row = ctx.db.prepare('SELECT password_hash FROM users WHERE email = ?').get(valid.email) as {
-        password_hash: string;
-      };
-      expect(row.password_hash).not.toBe(valid.password);
-      expect(row.password_hash.length).toBeGreaterThan(20);
+      const { rows } = await ctx.db.query<{ password_hash: string }>(
+        'SELECT password_hash FROM users WHERE email = $1',
+        [valid.email],
+      );
+      expect(rows[0]?.password_hash).not.toBe(valid.password);
+      expect(rows[0]?.password_hash.length).toBeGreaterThan(20);
     });
 
     it('treats email as case-insensitive when checking duplicates', async () => {

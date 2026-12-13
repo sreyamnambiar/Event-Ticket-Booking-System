@@ -15,13 +15,13 @@ export class BookingService {
     private readonly clock: Clock,
   ) {}
 
-  book(userId: number, eventId: number, tickets: number): BookingView {
-    const booking = this.transactor.run(() => {
-      const event = this.events.findById(eventId);
+  async book(userId: number, eventId: number, tickets: number): Promise<BookingView> {
+    const booking = await this.transactor.run(async (client) => {
+      const event = await this.events.findById(eventId, client);
       if (!event) throw new NotFoundError(`Event ${eventId} not found`, 'EVENT_NOT_FOUND');
       if (hasStarted(event, this.clock.now())) throw eventStarted('booked');
 
-      if (!this.events.takeSeats(eventId, tickets)) {
+      if (!(await this.events.takeSeats(eventId, tickets, client))) {
         throw new ConflictError(
           'NOT_ENOUGH_SEATS',
           event.seatsAvailable === 0
@@ -36,18 +36,18 @@ export class BookingService {
         tickets,
         totalPriceCents: toCents(event.price) * tickets,
         bookedAt: this.clock.now().toISOString(),
-      });
+      }, client);
     });
     return this.toView(booking);
   }
 
-  listForUser(userId: number): BookingView[] {
-    return this.bookings.findByUser(userId).map((booking) => this.toView(booking));
+  async listForUser(userId: number): Promise<BookingView[]> {
+    return (await this.bookings.findByUser(userId)).map((booking) => this.toView(booking));
   }
 
-  cancel(userId: number, bookingId: number): BookingView {
-    const cancelled = this.transactor.run(() => {
-      const booking = this.bookings.findById(bookingId);
+  async cancel(userId: number, bookingId: number): Promise<BookingView> {
+    const cancelled = await this.transactor.run(async (client) => {
+      const booking = await this.bookings.findById(bookingId, client);
       if (!booking) throw new NotFoundError(`Booking ${bookingId} not found`, 'BOOKING_NOT_FOUND');
       if (booking.userId !== userId) throw new ForbiddenError('You can only cancel your own bookings');
       if (booking.status === 'cancelled') {
@@ -55,9 +55,13 @@ export class BookingService {
       }
       if (hasStarted(booking.event, this.clock.now())) throw eventStarted('cancelled');
 
-      this.bookings.markCancelled(bookingId);
-      this.events.addSeats(booking.eventId, booking.tickets);
-      return this.bookings.findById(bookingId)!;
+      if (!(await this.bookings.markCancelled(bookingId, client))) {
+        throw new ConflictError('ALREADY_CANCELLED', 'This booking has already been cancelled');
+      }
+      await this.events.addSeats(booking.eventId, booking.tickets, client);
+      const result = await this.bookings.findById(bookingId, client);
+      if (!result) throw new NotFoundError(`Booking ${bookingId} not found`, 'BOOKING_NOT_FOUND');
+      return result;
     });
     return this.toView(cancelled);
   }

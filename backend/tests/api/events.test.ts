@@ -15,10 +15,11 @@ describe('Events API', () => {
   let userToken: string;
 
   beforeEach(async () => {
-    ctx = createTestContext();
+    ctx = await createTestContext();
     adminToken = await loginAdmin(ctx);
     userToken = (await registerUser(ctx)).token;
   });
+  afterEach(async () => ctx.db.end());
 
   describe('POST /api/events', () => {
     it('lets an admin create an event', async () => {
